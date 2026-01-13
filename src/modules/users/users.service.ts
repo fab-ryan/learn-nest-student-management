@@ -1,19 +1,49 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-
+import { Repository } from 'typeorm';
+import { User } from './entities/user.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { hashPassword } from '@/utils';
+import { Role } from '@/enums/role.enum';
 @Injectable()
 export class UsersService {
-  create(createUserDto: CreateUserDto) {
-    return 'This action adds a new user';
+  constructor(
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+  ) {}
+  async create(createUserDto: CreateUserDto) {
+    try {
+      const { email } = createUserDto;
+      if (await this.emailExists(email)) {
+        throw new BadRequestException('User Already Exists');
+      }
+      const student = this.userRepository.create({
+        ...createUserDto,
+        password: hashPassword(createUserDto.password),
+      });
+      await this.userRepository.save(student);
+      return student;
+    } catch (error) {
+      const { message } = error as Error;
+      throw new HttpException(message, 500);
+    }
   }
 
-  findAll() {
-    return `This action returns all users`;
+  async findAll() {
+    const allStudent = await this.userRepository.findAndCount({
+      where: {
+        role: Role.STUDENT,
+      },
+    });
+    return allStudent;
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} user`;
+  async findOne(id: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { id },
+      select: ['lastName', 'firstName', 'id', 'email'],
+    });
   }
 
   update(id: number, updateUserDto: UpdateUserDto) {
@@ -22,5 +52,14 @@ export class UsersService {
 
   remove(id: number) {
     return `This action removes a #${id} user`;
+  }
+  async findByEmail(email: string): Promise<User | null> {
+    return await this.userRepository.findOne({
+      where: { email },
+    });
+  }
+
+  async emailExists(email: string): Promise<Boolean> {
+    return await this.userRepository.exists({ where: { email } });
   }
 }

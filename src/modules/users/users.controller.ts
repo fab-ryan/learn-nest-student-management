@@ -6,14 +6,19 @@ import {
   Patch,
   Param,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { currentUser, RoleDecodator } from '@/common/decorator/role.decorator';
+import { Role } from '@/enums/role.enum';
+import { AuthGuard } from '@/common/guard/auth.gaurd';
+import * as types from '@/types';
 
 @Controller('users')
-@ApiTags('u')
+@ApiTags('Users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
@@ -22,14 +27,25 @@ export class UsersController {
     return this.usersService.create(createUserDto);
   }
 
+  @ApiBearerAuth()
+  @RoleDecodator(Role.ADMIN)
+  @UseGuards(AuthGuard)
   @Get()
   findAll() {
     return this.usersService.findAll();
   }
 
+  @Get('/profile')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @RoleDecodator(Role.ADMIN, Role.STUDENT)
+  getUserProfile(@currentUser() user: types.CurrentUserType) {
+    return this.usersService.findOne(user.sub);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
-    return this.usersService.findOne(+id);
+    return this.usersService.findOne(id);
   }
 
   @Patch(':id')
